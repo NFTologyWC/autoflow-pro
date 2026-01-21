@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer Portal | TradeFlo</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    
+    /* ===== THEME SYSTEM ===== */
+    :root { color-scheme: dark; }
+    [data-theme="light"] { color-scheme: light; }
+    
+    /* Light mode overrides */
+    [data-theme="light"] body,
+    [data-theme="light"] .bg-gray-900 { background-color: #f8fafc !important; color: #0f172a !important; }
+    [data-theme="light"] .bg-gray-800 { background-color: #ffffff !important; }
+    [data-theme="light"] .bg-gray-700 { background-color: #f1f5f9 !important; }
+    [data-theme="light"] .bg-gray-700\/50 { background-color: rgba(241,245,249,0.7) !important; }
+    [data-theme="light"] .border-gray-700 { border-color: #e2e8f0 !important; }
+    [data-theme="light"] .border-gray-600 { border-color: #cbd5e1 !important; }
+    [data-theme="light"] .border-gray-800 { border-color: #e2e8f0 !important; }
+    [data-theme="light"] .text-white { color: #0f172a !important; }
+    [data-theme="light"] .text-gray-100 { color: #1e293b !important; }
+    [data-theme="light"] .text-gray-200 { color: #334155 !important; }
+    [data-theme="light"] .text-gray-300 { color: #475569 !important; }
+    [data-theme="light"] .text-gray-400 { color: #64748b !important; }
+    [data-theme="light"] .text-gray-500 { color: #94a3b8 !important; }
+    [data-theme="light"] .hover\:bg-gray-700:hover { background-color: #e2e8f0 !important; }
+    [data-theme="light"] .hover\:text-gray-200:hover { color: #0f172a !important; }
+    [data-theme="light"] input, [data-theme="light"] select, [data-theme="light"] textarea { 
+      background-color: #f1f5f9 !important; 
+      border-color: #cbd5e1 !important; 
+      color: #0f172a !important;
+    }
+    [data-theme="light"] .glass { background: rgba(255, 255, 255, 0.9) !important; border-color: rgba(0,0,0,0.1) !important; }
+    [data-theme="light"] .gradient-bg { background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%) !important; }
+    [data-theme="light"] .card-hover:hover { box-shadow: 0 12px 24px -8px rgba(0,0,0,0.12); }
+    
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1f2937; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+    [data-theme="light"] ::-webkit-scrollbar-track { background: #f1f5f9; }
+    [data-theme="light"] ::-webkit-scrollbar-thumb { background: #cbd5e1; }
+    
+    /* Smooth Transitions */
+    * { transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease; }
+    
+    /* Card Hover Effects */
+    .card-hover { position: relative; }
+    .card-hover::before { content: ''; position: absolute; inset: 0; border-radius: inherit; opacity: 0; transition: opacity 0.2s ease; background: linear-gradient(135deg, rgba(59,130,246,0.08) 0%, rgba(147,51,234,0.08) 100%); pointer-events: none; }
+    .card-hover:hover::before { opacity: 1; }
+    .card-hover:hover { transform: translateY(-2px); box-shadow: 0 12px 24px -8px rgba(0,0,0,0.4); }
+    
+    /* Glass Effect */
+    .glass { background: rgba(31, 41, 55, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(75, 85, 99, 0.4); }
+    
+    /* Gradient Text */
+    .gradient-text { background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 50%, #ec4899 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    
+    /* Gradient Background */
+    .gradient-bg { background: linear-gradient(135deg, #1e3a5f 0%, #312e81 100%); }
+    
+    /* Print Styles */
+    @media print {
+      body { background: white !important; color: black !important; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      .bg-gray-800, .bg-gray-900 { background: white !important; }
+      .text-white, .text-gray-100, .text-gray-200, .text-gray-300 { color: black !important; }
+      .text-gray-400, .text-gray-500 { color: #666 !important; }
+      .border-gray-700 { border-color: #ccc !important; }
+    }
+    
+    /* Better Touch Targets */
+    @media (max-width: 768px) {
+      button, .touch-target { min-height: 44px; min-width: 44px; }
+      input, select, textarea { font-size: 16px !important; }
+    }
+  </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useCallback } = React;
+    
+    // Theme Management
+    const getStoredTheme = () => {
+      try { return localStorage.getItem('tradeflo_portal_theme') || 'dark'; }
+      catch { return 'dark'; }
+    };
+    const setStoredTheme = (theme) => {
+      try {
+        localStorage.setItem('tradeflo_portal_theme', theme);
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch {}
+    };
+    document.documentElement.setAttribute('data-theme', getStoredTheme());
+    
+    // Theme Toggle Component
+    const ThemeToggle = ({ theme, onToggle }) => (
+      <button
+        onClick={onToggle}
+        className="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition"
+        title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+      >
+        {theme === 'dark' ? '☀️' : '🌙'}
+      </button>
+    );
+
+    // Vertical configurations with contextual messaging
+    const verticalConfig = {
+      auto: { 
+        name: 'Auto Repair', 
+        icon: '🚗', 
+        assetLabel: 'Vehicle', 
+        assetsLabel: 'Vehicles', 
+        orderLabel: 'Repair Order',
+        serviceTip: 'Regular maintenance keeps your vehicle running smoothly and prevents costly repairs.',
+        scheduleText: 'Schedule Service',
+        emptyOrdersMsg: 'No service history yet. Schedule your first service to keep your vehicle in top shape!',
+        emptyAssetsMsg: 'No vehicles on file. Contact us to add your vehicle.'
+      },
+      hvac: { 
+        name: 'HVAC', 
+        icon: '❄️', 
+        assetLabel: 'Unit', 
+        assetsLabel: 'Units', 
+        orderLabel: 'Service Order',
+        serviceTip: 'Bi-annual HVAC maintenance improves efficiency and extends equipment life.',
+        scheduleText: 'Schedule Maintenance',
+        emptyOrdersMsg: 'No service history yet. Schedule a tune-up to keep your system efficient!',
+        emptyAssetsMsg: 'No HVAC units on file. Contact us to register your equipment.'
+      },
+      plumbing: { 
+        name: 'Plumbing', 
+        icon: '🔧', 
+        assetLabel: 'Property', 
+        assetsLabel: 'Properties', 
+        orderLabel: 'Work Order',
+        serviceTip: 'Annual drain cleaning and water heater flushes prevent emergencies.',
+        scheduleText: 'Request Service',
+        emptyOrdersMsg: 'No service history yet. Need a plumber? Request service anytime!',
+        emptyAssetsMsg: 'No properties on file. Contact us to add your location.'
+      },
+      electrical: { 
+        name: 'Electrical', 
+        icon: '⚡', 
+        assetLabel: 'Property', 
+        assetsLabel: 'Properties', 
+        orderLabel: 'Work Order',
+        serviceTip: 'Electrical inspections every few years ensure safety and code compliance.',
+        scheduleText: 'Request Service',
+        emptyOrdersMsg: 'No service history yet. Need electrical work? Request a quote!',
+        emptyAssetsMsg: 'No properties on file. Contact us to add your location.'
+      },
+      landscaping: { 
+        name: 'Landscaping', 
+        icon: '🌿', 
+        assetLabel: 'Property', 
+        assetsLabel: 'Properties', 
+        orderLabel: 'Service Order',
+        serviceTip: 'Regular lawn care and seasonal clean-ups keep your property looking great.',
+        scheduleText: 'Schedule Service',
+        emptyOrdersMsg: 'No service history yet. Ready for a beautiful lawn? Let\'s get started!',
+        emptyAssetsMsg: 'No properties on file. Contact us to add your property.'
+      }
+    };
+
+    // Status badge component
+    const StatusBadge = ({ status, size = 'sm' }) => {
+      const styles = {
+        pending: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
+        in_progress: 'bg-blue-500/20 text-blue-400 border-blue-500/30',
+        completed: 'bg-green-500/20 text-green-400 border-green-500/30',
+        invoiced: 'bg-purple-500/20 text-purple-400 border-purple-500/30',
+        paid: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
+        cancelled: 'bg-red-500/20 text-red-400 border-red-500/30',
+        scheduled: 'bg-blue-500/20 text-blue-400 border-blue-500/30',
+        unpaid: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30'
+      };
+      const sizeClass = size === 'lg' ? 'px-3 py-1.5 text-sm' : 'px-2.5 py-1 text-xs';
+      return (
+        <span className={`${sizeClass} rounded-full font-medium border ${styles[status] || 'bg-gray-500/20 text-gray-400 border-gray-500/30'}`}>
+          {status?.replace('_', ' ').toUpperCase()}
+        </span>
+      );
+    };
+
+    // Format helpers
+    const formatCurrency = (amount) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount || 0);
+    const formatDate = (date) => date ? new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-';
+    const formatDateTime = (date) => date ? new Date(date).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '-';
+
+    // Loading spinner
+    const Spinner = () => (
+      <div className="min-h-screen flex items-center justify-center bg-gray-900">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-4 border-gray-700 border-t-blue-500 mx-auto"></div>
+          <p className="mt-4 text-gray-400">Loading your portal...</p>
+        </div>
+      </div>
+    );
+
+    // Error state
+    const ErrorState = ({ message }) => (
+      <div className="min-h-screen flex items-center justify-center bg-gray-900 p-4">
+        <div className="text-center max-w-md">
+          <div className="w-20 h-20 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-6">
+            <span className="text-4xl">🔒</span>
+          </div>
+          <h1 className="text-2xl font-bold text-white mb-2">Access Denied</h1>
+          <p className="text-gray-400 mb-6">{message}</p>
+          <p className="text-sm text-gray-500">Please contact your service provider for a new portal link.</p>
+        </div>
+      </div>
+    );
+
+    // Request Service Modal
+    const RequestServiceModal = ({ config, customer, vehicles, onClose }) => {
+      const [selectedAsset, setSelectedAsset] = useState(vehicles[0]?.id || '');
+      const [description, setDescription] = useState('');
+      const [urgency, setUrgency] = useState('normal');
+      const [submitted, setSubmitted] = useState(false);
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        setSubmitted(true);
+      };
+
+      if (submitted) {
+        return (
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={onClose}>
+            <div className="bg-gray-800 rounded-2xl max-w-md w-full p-8 border border-gray-700 text-center" onClick={e => e.stopPropagation()}>
+              <div className="w-16 h-16 bg-green-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span className="text-3xl">✅</span>
+              </div>
+              <h2 className="text-xl font-bold text-white mb-2">Request Submitted!</h2>
+              <p className="text-gray-400 mb-6">We'll contact you shortly to confirm your appointment.</p>
+              <button onClick={onClose} className="px-6 py-3 bg-blue-600 hover:bg-blue-700 rounded-xl font-medium transition">
+                Done
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={onClose}>
+          <div className="bg-gray-800 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto border border-gray-700" onClick={e => e.stopPropagation()}>
+            <div className="gradient-bg text-white p-6 rounded-t-2xl">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-bold">{config.scheduleText}</h2>
+                  <p className="text-blue-200 text-sm">We'll get back to you within 24 hours</p>
+                </div>
+                <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-lg transition">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            
+            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              {vehicles.length > 0 && (
+                <div>
+                  <label className="block text-sm text-gray-400 mb-2">{config.assetLabel}</label>
+                  <select
+                    value={selectedAsset}
+                    onChange={e => setSelectedAsset(e.target.value)}
+                    className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  >
+                    {vehicles.map(v => (
+                      <option key={v.id} value={v.id}>
+                        {v.year} {v.make} {v.model} {v.license_plate ? `(${v.license_plate})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              
+              <div>
+                <label className="block text-sm text-gray-400 mb-2">What do you need?</label>
+                <textarea
+                  value={description}
+                  onChange={e => setDescription(e.target.value)}
+                  rows={4}
+                  className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+                  placeholder="Describe the service you need..."
+                  required
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm text-gray-400 mb-2">Urgency</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: 'low', label: 'Flexible', icon: '📅' },
+                    { value: 'normal', label: 'This Week', icon: '📆' },
+                    { value: 'high', label: 'ASAP', icon: '🚨' }
+                  ].map(opt => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setUrgency(opt.value)}
+                      className={`p-3 rounded-xl border text-center transition ${
+                        urgency === opt.value
+                          ? 'border-blue-500 bg-blue-500/20 text-blue-400'
+                          : 'border-gray-600 bg-gray-700 text-gray-300 hover:border-gray-500'
+                      }`}
+                    >
+                      <span className="text-xl block mb-1">{opt.icon}</span>
+                      <span className="text-xs">{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              
+              <button
+                type="submit"
+                className="w-full py-3 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 rounded-xl font-semibold transition mt-4"
+              >
+                Submit Request
+              </button>
+            </form>
+          </div>
+        </div>
+      );
+    };
+
+    // Asset Detail Modal - shows service history for specific asset
+    const AssetDetailModal = ({ asset, orders, config, onClose, onViewOrder }) => {
+      const assetOrders = orders.filter(o => o.vehicle_id === asset.id);
+      const totalSpent = assetOrders.reduce((sum, o) => sum + (o.grand_total || 0), 0);
+      
+      return (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={onClose}>
+          <div className="bg-gray-800 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-gray-700" onClick={e => e.stopPropagation()}>
+            <div className="gradient-bg text-white p-6 rounded-t-2xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                  <div className="w-14 h-14 bg-white/10 rounded-xl flex items-center justify-center text-3xl">
+                    {config.icon}
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold">{asset.year} {asset.make} {asset.model}</h2>
+                    <p className="text-blue-200">{asset.license_plate || asset.vin?.slice(-8)}</p>
+                  </div>
+                </div>
+                <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-lg transition">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            
+            <div className="p-6">
+              {/* Asset Details */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+                {asset.vin && (
+                  <div className="bg-gray-700/50 rounded-xl p-3">
+                    <p className="text-xs text-gray-500">VIN</p>
+                    <p className="font-mono text-sm text-gray-200">{asset.vin.slice(-8)}</p>
+                  </div>
+                )}
+                {asset.mileage > 0 && (
+                  <div className="bg-gray-700/50 rounded-xl p-3">
+                    <p className="text-xs text-gray-500">Mileage</p>
+                    <p className="text-sm text-gray-200">{asset.mileage.toLocaleString()}</p>
+                  </div>
+                )}
+                <div className="bg-gray-700/50 rounded-xl p-3">
+                  <p className="text-xs text-gray-500">Services</p>
+                  <p className="text-sm text-gray-200">{assetOrders.length}</p>
+                </div>
+                <div className="bg-gray-700/50 rounded-xl p-3">
+                  <p className="text-xs text-gray-500">Total Spent</p>
+                  <p className="text-sm text-green-400">{formatCurrency(totalSpent)}</p>
+                </div>
+              </div>
+              
+              {/* Service History for this asset */}
+              <h3 className="text-sm font-medium text-gray-400 mb-3">Service History</h3>
+              {assetOrders.length === 0 ? (
+                <div className="text-center py-8 text-gray-500">
+                  <p>No services recorded for this {config.assetLabel.toLowerCase()}</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {assetOrders.map(order => (
+                    <div 
+                      key={order.id}
+                      onClick={() => { onClose(); onViewOrder(order); }}
+                      className="bg-gray-700/50 rounded-xl p-4 cursor-pointer hover:bg-gray-700 transition"
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="font-medium text-white">#{order.order_number}</span>
+                        <span className="text-sm text-gray-400">{formatDate(order.created_at)}</span>
+                      </div>
+                      <p className="text-sm text-gray-400 line-clamp-1">{order.description}</p>
+                      <div className="flex items-center justify-between mt-2">
+                        <StatusBadge status={order.status} />
+                        <span className="font-medium text-white">{formatCurrency(order.grand_total)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // Order Detail Modal with print functionality
+    const OrderDetailModal = ({ order, config, onClose }) => {
+      if (!order) return null;
+      
+      const handlePrint = () => window.print();
+      
+      return (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={onClose}>
+          <div className="bg-gray-800 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-gray-700" onClick={e => e.stopPropagation()}>
+            <div className="gradient-bg text-white p-6 rounded-t-2xl no-print">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-bold">#{order.order_number}</h2>
+                  <p className="text-blue-200">{formatDate(order.created_at)}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button onClick={handlePrint} className="p-2 hover:bg-white/10 rounded-lg transition" title="Print">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                    </svg>
+                  </button>
+                  <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-lg transition">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            
+            <div className="p-6 space-y-6">
+              {/* Status Row */}
+              <div className="flex flex-wrap gap-3 items-center">
+                <StatusBadge status={order.status} size="lg" />
+                <StatusBadge status={order.payment_status} size="lg" />
+                {order.make && (
+                  <span className="text-gray-400 text-sm ml-auto">
+                    {order.year} {order.make} {order.model}
+                  </span>
+                )}
+              </div>
+              
+              {/* Description */}
+              {order.description && (
+                <div className="bg-gray-700/50 rounded-xl p-4">
+                  <h4 className="text-sm font-medium text-gray-400 mb-2">Service Description</h4>
+                  <p className="text-gray-200">{order.description}</p>
+                </div>
+              )}
+              
+              {/* Diagnosis */}
+              {order.diagnosis && (
+                <div className="bg-gray-700/50 rounded-xl p-4">
+                  <h4 className="text-sm font-medium text-gray-400 mb-2">Technician Notes</h4>
+                  <p className="text-gray-200">{order.diagnosis}</p>
+                </div>
+              )}
+              
+              {/* Line Items */}
+              {order.line_items && order.line_items.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-medium text-gray-400 mb-3">Service Details</h4>
+                  <div className="space-y-2">
+                    {order.line_items.map((item, idx) => (
+                      <div key={idx} className="bg-gray-700/50 rounded-xl p-4 flex justify-between items-start">
+                        <div>
+                          <span className={`text-xs px-2 py-0.5 rounded ${
+                            item.type === 'labor' ? 'bg-blue-500/20 text-blue-400' : 'bg-purple-500/20 text-purple-400'
+                          }`}>
+                            {item.type}
+                          </span>
+                          <p className="text-gray-200 mt-1">{item.description}</p>
+                          <p className="text-xs text-gray-500 mt-1">
+                            {item.quantity} × {formatCurrency(item.unit_price)}
+                          </p>
+                        </div>
+                        <span className="font-semibold text-white">{formatCurrency(item.total)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              {/* Totals */}
+              <div className="bg-gray-700/50 rounded-xl p-4 space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-400">Labor</span>
+                  <span className="text-gray-200">{formatCurrency(order.labor_total)}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-400">Parts</span>
+                  <span className="text-gray-200">{formatCurrency(order.parts_total)}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-400">Tax</span>
+                  <span className="text-gray-200">{formatCurrency(order.tax_total)}</span>
+                </div>
+                {order.discount > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-400">Discount</span>
+                    <span className="text-green-400">-{formatCurrency(order.discount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-lg font-bold pt-2 border-t border-gray-600">
+                  <span className="text-white">Total</span>
+                  <span className="text-white">{formatCurrency(order.grand_total)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // Asset Card - now clickable
+    const AssetCard = ({ asset, config, orderCount, onClick }) => (
+      <div 
+        className="bg-gray-800 rounded-xl border border-gray-700 p-4 card-hover cursor-pointer"
+        onClick={onClick}
+      >
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 bg-gray-700 rounded-xl flex items-center justify-center text-2xl">
+              {config.icon}
+            </div>
+            <div>
+              <h3 className="font-semibold text-white">
+                {asset.year} {asset.make} {asset.model}
+              </h3>
+              {asset.license_plate && (
+                <p className="text-sm text-gray-400">{asset.license_plate}</p>
+              )}
+            </div>
+          </div>
+          <div className="text-right">
+            <span className="text-xs text-gray-500">{orderCount} services</span>
+          </div>
+        </div>
+        <div className="mt-3 flex items-center justify-between">
+          <div className="flex gap-2">
+            {asset.color && (
+              <span className="text-xs px-2 py-1 bg-gray-700 rounded-lg text-gray-400">{asset.color}</span>
+            )}
+            {asset.mileage > 0 && (
+              <span className="text-xs px-2 py-1 bg-gray-700 rounded-lg text-gray-400">{asset.mileage.toLocaleString()} mi</span>
+            )}
+          </div>
+          <span className="text-sm text-blue-400">View History →</span>
+        </div>
+      </div>
+    );
+
+    // Order Card
+    const OrderCard = ({ order, config, onViewDetails }) => (
+      <div className="bg-gray-800 rounded-xl border border-gray-700 p-4 card-hover cursor-pointer" onClick={() => onViewDetails(order)}>
+        <div className="flex items-start justify-between mb-3">
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="font-semibold text-white">#{order.order_number}</h3>
+              <StatusBadge status={order.status} />
+            </div>
+            {order.make && (
+              <p className="text-sm text-gray-400 mt-1">
+                {order.year} {order.make} {order.model}
+              </p>
+            )}
+          </div>
+          <div className="text-right">
+            <p className="font-semibold text-white">{formatCurrency(order.grand_total)}</p>
+            <p className="text-xs text-gray-500">{formatDate(order.created_at)}</p>
+          </div>
+        </div>
+        
+        {order.description && (
+          <p className="text-sm text-gray-400 mb-3 line-clamp-2">{order.description}</p>
+        )}
+        
+        <div className="flex items-center justify-between pt-3 border-t border-gray-700">
+          <StatusBadge status={order.payment_status} />
+          <span className="text-sm text-blue-400 font-medium">View Details →</span>
+        </div>
+      </div>
+    );
+
+    // Appointment Card
+    const AppointmentCard = ({ appointment, config }) => (
+      <div className="bg-gray-800 rounded-xl border border-gray-700 p-4 card-hover">
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 bg-blue-500/20 rounded-xl flex items-center justify-center">
+              <span className="text-2xl">📅</span>
+            </div>
+            <div>
+              <h3 className="font-semibold text-white">{appointment.title}</h3>
+              <p className="text-sm text-gray-400">
+                {formatDate(appointment.scheduled_date)} at {appointment.scheduled_time}
+              </p>
+            </div>
+          </div>
+          <StatusBadge status={appointment.status} />
+        </div>
+        {appointment.description && (
+          <p className="text-sm text-gray-400 mt-3">{appointment.description}</p>
+        )}
+      </div>
+    );
+
+    // Main Portal App
+    const PortalApp = () => {
+      const [data, setData] = useState(null);
+      const [loading, setLoading] = useState(true);
+      const [error, setError] = useState(null);
+      const [activeTab, setActiveTab] = useState('orders');
+      const [selectedOrder, setSelectedOrder] = useState(null);
+      const [selectedAsset, setSelectedAsset] = useState(null);
+      const [showRequestModal, setShowRequestModal] = useState(false);
+      
+      // Theme state
+      const [theme, setTheme] = useState(getStoredTheme());
+      const toggleTheme = useCallback(() => {
+        const newTheme = theme === 'dark' ? 'light' : 'dark';
+        setTheme(newTheme);
+        setStoredTheme(newTheme);
+      }, [theme]);
+
+      const token = window.location.pathname.split('/portal/')[1];
+
+      useEffect(() => {
+        const fetchPortalData = async () => {
+          try {
+            const response = await fetch(`/api/portal/access/${token}`);
+            if (!response.ok) {
+              const err = await response.json();
+              throw new Error(err.error || 'Failed to load portal');
+            }
+            const result = await response.json();
+            setData(result);
+          } catch (err) {
+            setError(err.message);
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        if (token) {
+          fetchPortalData();
+        } else {
+          setError('Invalid portal link');
+          setLoading(false);
+        }
+      }, [token]);
+
+      // Calculate order counts per asset
+      const orderCountsByAsset = useMemo(() => {
+        if (!data) return {};
+        return data.orders.reduce((acc, order) => {
+          acc[order.vehicle_id] = (acc[order.vehicle_id] || 0) + 1;
+          return acc;
+        }, {});
+      }, [data]);
+
+      if (loading) return <Spinner />;
+      if (error) return <ErrorState message={error} />;
+      if (!data) return <ErrorState message="No data available" />;
+
+      const { customer, vehicles, orders, appointments } = data;
+      const config = verticalConfig[customer.vertical] || verticalConfig.auto;
+      const totalSpent = orders.reduce((sum, o) => sum + (o.grand_total || 0), 0);
+      const lastService = orders[0]?.created_at;
+
+      return (
+        <div className="min-h-screen bg-gray-900">
+          {/* Header */}
+          <header className="gradient-bg text-white no-print">
+            <div className="max-w-4xl mx-auto px-4 py-6">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 bg-white/10 backdrop-blur rounded-xl flex items-center justify-center">
+                    <span className="text-2xl">{config.icon}</span>
+                  </div>
+                  <div>
+                    <h1 className="text-xl font-bold">Customer Portal</h1>
+                    <p className="text-blue-200 text-sm">{config.name}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <ThemeToggle theme={theme} onToggle={toggleTheme} />
+                  <button
+                    onClick={() => setShowRequestModal(true)}
+                    className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-xl text-sm font-medium transition flex items-center gap-2"
+                  >
+                    <span>📞</span>
+                    <span className="hidden sm:inline">{config.scheduleText}</span>
+                  </button>
+                </div>
+              </div>
+              
+              <div className="glass rounded-xl p-4">
+                <div className="flex items-start justify-between flex-wrap gap-4">
+                  <div>
+                    <h2 className="text-xl font-semibold">
+                      Welcome back, {customer.first_name}!
+                    </h2>
+                    <div className="flex flex-wrap gap-3 mt-2 text-sm text-blue-200">
+                      {customer.email && <span>📧 {customer.email}</span>}
+                      {customer.phone && <span>📱 {customer.phone}</span>}
+                    </div>
+                  </div>
+                  {lastService && (
+                    <div className="text-right text-sm">
+                      <p className="text-blue-200">Last Service</p>
+                      <p className="text-white font-medium">{formatDate(lastService)}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+              
+              {/* Service Tip */}
+              <div className="mt-4 bg-white/5 rounded-xl p-3 flex items-center gap-3">
+                <span className="text-xl">💡</span>
+                <p className="text-sm text-blue-100">{config.serviceTip}</p>
+              </div>
+            </div>
+          </header>
+
+          {/* Stats Bar */}
+          <div className="bg-gray-800 border-b border-gray-700 no-print">
+            <div className="max-w-4xl mx-auto px-4 py-4">
+              <div className="grid grid-cols-3 gap-4 text-center">
+                <div>
+                  <p className="text-2xl font-bold text-white">{vehicles.length}</p>
+                  <p className="text-sm text-gray-400">{config.assetsLabel}</p>
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-white">{orders.length}</p>
+                  <p className="text-sm text-gray-400">Services</p>
+                </div>
+                <div>
+                  <p className="text-2xl font-bold gradient-text">{formatCurrency(totalSpent)}</p>
+                  <p className="text-sm text-gray-400">Total Spent</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Navigation Tabs */}
+          <div className="bg-gray-800 border-b border-gray-700 sticky top-0 z-10 no-print">
+            <div className="max-w-4xl mx-auto px-4">
+              <div className="flex gap-1">
+                {[
+                  { id: 'orders', label: 'Service History', count: orders.length },
+                  { id: 'vehicles', label: config.assetsLabel, count: vehicles.length },
+                  { id: 'appointments', label: 'Appointments', count: appointments.length }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`px-4 py-3 text-sm font-medium border-b-2 transition ${
+                      activeTab === tab.id
+                        ? 'border-blue-500 text-blue-400'
+                        : 'border-transparent text-gray-400 hover:text-gray-200'
+                    }`}
+                  >
+                    {tab.label}
+                    <span className="ml-1.5 px-1.5 py-0.5 bg-gray-700 rounded-full text-xs">
+                      {tab.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Content */}
+          <main className="max-w-4xl mx-auto px-4 py-6">
+            {/* Service History Tab */}
+            {activeTab === 'orders' && (
+              <div className="space-y-4">
+                {orders.length === 0 ? (
+                  <div className="text-center py-12">
+                    <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <span className="text-3xl">📋</span>
+                    </div>
+                    <p className="text-gray-400 mb-4">{config.emptyOrdersMsg}</p>
+                    <button
+                      onClick={() => setShowRequestModal(true)}
+                      className="px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl font-medium transition"
+                    >
+                      {config.scheduleText}
+                    </button>
+                  </div>
+                ) : (
+                  orders.map(order => (
+                    <OrderCard 
+                      key={order.id} 
+                      order={order} 
+                      config={config}
+                      onViewDetails={setSelectedOrder}
+                    />
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* Assets Tab */}
+            {activeTab === 'vehicles' && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {vehicles.length === 0 ? (
+                  <div className="col-span-2 text-center py-12">
+                    <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <span className="text-3xl">{config.icon}</span>
+                    </div>
+                    <p className="text-gray-400">{config.emptyAssetsMsg}</p>
+                  </div>
+                ) : (
+                  vehicles.map(vehicle => (
+                    <AssetCard 
+                      key={vehicle.id} 
+                      asset={vehicle} 
+                      config={config}
+                      orderCount={orderCountsByAsset[vehicle.id] || 0}
+                      onClick={() => setSelectedAsset(vehicle)}
+                    />
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* Appointments Tab */}
+            {activeTab === 'appointments' && (
+              <div className="space-y-4">
+                {appointments.length === 0 ? (
+                  <div className="text-center py-12">
+                    <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <span className="text-3xl">📅</span>
+                    </div>
+                    <p className="text-gray-400 mb-4">No upcoming appointments</p>
+                    <button
+                      onClick={() => setShowRequestModal(true)}
+                      className="px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl font-medium transition"
+                    >
+                      {config.scheduleText}
+                    </button>
+                  </div>
+                ) : (
+                  appointments.map(apt => (
+                    <AppointmentCard key={apt.id} appointment={apt} config={config} />
+                  ))
+                )}
+              </div>
+            )}
+          </main>
+
+          {/* Footer */}
+          <footer className="border-t border-gray-800 bg-gray-900 mt-12 no-print">
+            <div className="max-w-4xl mx-auto px-4 py-6 text-center text-sm text-gray-500">
+              <p>Powered by <span className="font-semibold gradient-text">TradeFlo</span></p>
+              <p className="mt-1">Portal link expires {formatDate(data.portal_expires)}</p>
+            </div>
+          </footer>
+
+          {/* Modals */}
+          {selectedOrder && (
+            <OrderDetailModal 
+              order={selectedOrder} 
+              config={config} 
+              onClose={() => setSelectedOrder(null)} 
+            />
+          )}
+          
+          {selectedAsset && (
+            <AssetDetailModal
+              asset={selectedAsset}
+              orders={orders}
+              config={config}
+              onClose={() => setSelectedAsset(null)}
+              onViewOrder={setSelectedOrder}
+            />
+          )}
+          
+          {showRequestModal && (
+            <RequestServiceModal
+              config={config}
+              customer={customer}
+              vehicles={vehicles}
+              onClose={() => setShowRequestModal(false)}
+            />
+          )}
+        </div>
+      );
+    };
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<PortalApp />);
+  </script>
+</body>
+</html>

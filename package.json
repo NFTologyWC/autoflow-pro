@@ -1,0 +1,23 @@
+{
+  "name": "tradeflo-pro",
+  "version": "2.8.0",
+  "description": "TradeFlo Pro - Multi-Vertical Trade Business Software",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js",
+    "test": "node src/tests/tradeflo.test.js"
+  },
+  "keywords": ["crm", "trade-business", "automotive", "hvac", "plumbing", "electrical", "landscaping", "saas"],
+  "author": "TradeFlo, Inc.",
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^9.4.3",
+    "cors": "^2.8.5",
+    "express": "^4.18.2"
+  },
+  "engines": {
+    "node": "20.x"
+  }
+}

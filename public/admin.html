@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TradeFlo Super Admin Console</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    
+    /* Theme System */
+    :root {
+      --bg-primary: #0f172a;
+      --bg-secondary: #1e293b;
+      --bg-tertiary: #334155;
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --border-color: #334155;
+      --card-bg: #1e293b;
+    }
+    
+    [data-theme="light"] {
+      --bg-primary: #f1f5f9;
+      --bg-secondary: #ffffff;
+      --bg-tertiary: #e2e8f0;
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --border-color: #e2e8f0;
+      --card-bg: #ffffff;
+    }
+    
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+    }
+    
+    /* Light mode Tailwind overrides */
+    [data-theme="light"] body,
+    [data-theme="light"] .bg-slate-900 { background-color: #f1f5f9 !important; color: #0f172a !important; }
+    [data-theme="light"] .bg-slate-800 { background-color: #ffffff !important; }
+    [data-theme="light"] .bg-slate-800\/50 { background-color: rgba(255,255,255,0.8) !important; }
+    [data-theme="light"] .bg-slate-700 { background-color: #f1f5f9 !important; }
+    [data-theme="light"] .bg-slate-700\/50 { background-color: rgba(241,245,249,0.7) !important; }
+    [data-theme="light"] .bg-slate-900\/50 { background-color: rgba(241,245,249,0.7) !important; }
+    [data-theme="light"] .border-slate-700 { border-color: #e2e8f0 !important; }
+    [data-theme="light"] .border-slate-700\/50 { border-color: rgba(226,232,240,0.8) !important; }
+    [data-theme="light"] .border-slate-600 { border-color: #cbd5e1 !important; }
+    [data-theme="light"] .text-white { color: #0f172a !important; }
+    [data-theme="light"] .text-slate-100 { color: #1e293b !important; }
+    [data-theme="light"] .text-slate-200 { color: #334155 !important; }
+    [data-theme="light"] .text-slate-300 { color: #475569 !important; }
+    [data-theme="light"] .text-slate-400 { color: #64748b !important; }
+    [data-theme="light"] .text-slate-500 { color: #94a3b8 !important; }
+    [data-theme="light"] .hover\:bg-slate-700:hover { background-color: #e2e8f0 !important; }
+    [data-theme="light"] .hover\:bg-slate-600:hover { background-color: #cbd5e1 !important; }
+    [data-theme="light"] .hover\:text-white:hover { color: #0f172a !important; }
+    [data-theme="light"] input, [data-theme="light"] select, [data-theme="light"] textarea { 
+      background-color: #f1f5f9 !important; 
+      border-color: #cbd5e1 !important; 
+      color: #0f172a !important;
+    }
+    [data-theme="light"] input::placeholder { color: #94a3b8 !important; }
+    
+    .gradient-bg { background: linear-gradient(135deg, #1e3a5f 0%, #0f172a 100%); }
+    [data-theme="light"] .gradient-bg { background: linear-gradient(135deg, #3b82f6 0%, #1e40af 100%); }
+    
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .animate-pulse { animation: pulse 2s ease-in-out infinite; }
+    
+    * { transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
+  </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen">
+  <div id="root"></div>
+  
+  <script type="text/babel">
+    const { useState, useEffect, createContext, useContext, useCallback } = React;
+    
+    // Session Isolation - clear stale data on fresh loads
+    (function initSession() {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('session') === 'new') {
+        localStorage.removeItem('super_admin_token');
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    })();
+    
+    // Theme Management
+    const getStoredTheme = () => {
+      try { return localStorage.getItem('tradeflo_admin_theme') || 'dark'; }
+      catch { return 'dark'; }
+    };
+    const setStoredTheme = (theme) => {
+      try {
+        localStorage.setItem('tradeflo_admin_theme', theme);
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch {}
+    };
+    document.documentElement.setAttribute('data-theme', getStoredTheme());
+    
+    const ThemeContext = createContext({ theme: 'dark', toggleTheme: () => {} });
+    const useTheme = () => useContext(ThemeContext);
+    
+    // Auth Context
+    const AuthContext = createContext(null);
+    const useAuth = () => useContext(AuthContext);
+    
+    // API Helper
+    const api = {
+      token: localStorage.getItem('super_admin_token'),
+      setToken(t) { this.token = t; if (t) localStorage.setItem('super_admin_token', t); else localStorage.removeItem('super_admin_token'); },
+      async fetch(url, options = {}) {
+        const headers = { 'Content-Type': 'application/json', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) };
+        const res = await fetch(url, { ...options, headers });
+        if (res.status === 401) { this.setToken(null); window.location.reload(); }
+        return res;
+      },
+      async get(url) { return (await this.fetch(url)).json(); },
+      async post(url, data) { return (await this.fetch(url, { method: 'POST', body: JSON.stringify(data) })).json(); },
+      async put(url, data) { return (await this.fetch(url, { method: 'PUT', body: JSON.stringify(data) })).json(); },
+      async delete(url) { return (await this.fetch(url, { method: 'DELETE' })).json(); }
+    };
+    
+    // Vertical Config
+    const VERTICALS = {
+      auto: { name: 'Auto Repair', icon: '🚗', color: 'blue' },
+      hvac: { name: 'HVAC', icon: '❄️', color: 'cyan' },
+      plumbing: { name: 'Plumbing', icon: '🔧', color: 'sky' },
+      electrical: { name: 'Electrical', icon: '⚡', color: 'yellow' },
+      landscaping: { name: 'Landscaping', icon: '🌿', color: 'green' }
+    };
+    
+    const PLANS = {
+      starter: { name: 'Starter', price: 149, color: 'gray' },
+      professional: { name: 'Professional', price: 299, color: 'blue' },
+      enterprise: { name: 'Enterprise', price: 499, color: 'purple' }
+    };
+    
+    // Login Screen
+    const LoginScreen = ({ onLogin }) => {
+      const [password, setPassword] = useState('');
+      const [error, setError] = useState('');
+      const [loading, setLoading] = useState(false);
+      
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        setLoading(true);
+        setError('');
+        try {
+          const res = await fetch('/api/super-admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password })
+          });
+          const data = await res.json();
+          if (data.error) throw new Error(data.error);
+          api.setToken(data.token);
+          onLogin(data.token);
+        } catch (err) {
+          setError(err.message);
+        }
+        setLoading(false);
+      };
+      
+      return (
+        <div className="min-h-screen gradient-bg flex items-center justify-center p-4">
+          <div className="bg-slate-800/50 backdrop-blur-lg rounded-2xl p-8 w-full max-w-md border border-slate-700/50 shadow-2xl">
+            <div className="text-center mb-8">
+              <div className="text-4xl mb-4">🔐</div>
+              <h1 className="text-2xl font-bold">Super Admin Console</h1>
+              <p className="text-slate-400 mt-2">TradeFlo Platform Management</p>
+            </div>
+            
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm text-slate-400 mb-2">Admin Password</label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full px-4 py-3 bg-slate-900/50 border border-slate-600 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  placeholder="Enter super admin password"
+                  autoFocus
+                />
+              </div>
+              
+              {error && (
+                <div className="bg-red-500/20 border border-red-500/50 text-red-400 px-4 py-3 rounded-xl text-sm">
+                  {error}
+                </div>
+              )}
+              
+              <button
+                type="submit"
+                disabled={loading || !password}
+                className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-xl font-medium transition"
+              >
+                {loading ? 'Authenticating...' : 'Access Console'}
+              </button>
+              
+              <button
+                type="button"
+                onClick={() => setPassword('tradeflo2026')}
+                className="w-full py-2.5 bg-slate-700 hover:bg-slate-600 border border-slate-600 rounded-xl text-sm text-slate-300 transition"
+              >
+                🔑 Fill Demo Password
+              </button>
+            </form>
+            
+            <div className="mt-6 pt-4 border-t border-slate-700 text-center">
+              <p className="text-xs text-slate-500">Demo Password: <span className="text-slate-400 font-mono">tradeflo2026</span></p>
+            </div>
+          </div>
+        </div>
+      );
+    };
+    
+    // Stat Card
+    const StatCard = ({ icon, label, value, subValue, trend, color = 'blue' }) => (
+      <div className="bg-slate-800/50 rounded-xl p-6 border border-slate-700/50">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="text-slate-400 text-sm">{label}</p>
+            <p className="text-3xl font-bold mt-1">{value}</p>
+            {subValue && <p className="text-slate-400 text-sm mt-1">{subValue}</p>}
+          </div>
+          <div className={`text-3xl p-3 rounded-xl bg-${color}-500/20`}>{icon}</div>
+        </div>
+        {trend && (
+          <div className={`mt-3 text-sm ${trend >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+            {trend >= 0 ? '↑' : '↓'} {Math.abs(trend)}% from last month
+          </div>
+        )}
+      </div>
+    );
+    
+    // Dashboard Tab
+    const Dashboard = ({ stats }) => {
+      if (!stats) return <div className="animate-pulse">Loading...</div>;
+      
+      const formatCurrency = (n) => '$' + (n || 0).toLocaleString();
+      const formatNumber = (n) => (n || 0).toLocaleString();
+      
+      // Calculate max MRR for chart scaling
+      const maxMrr = Math.max(...(stats.mrr_history || []).map(h => h.total_mrr), 1);
+      
+      return (
+        <div className="space-y-6">
+          {/* Overview Stats */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard icon="🏢" label="Total Tenants" value={stats.tenants?.total_tenants || 0} subValue={`${stats.tenants?.active_tenants || 0} active, ${stats.tenants?.trial_tenants || 0} trial`} color="blue" />
+            <StatCard icon="💰" label="Monthly Revenue" value={formatCurrency(stats.tenants?.total_mrr)} subValue={`${formatCurrency(stats.arr)} ARR`} trend={stats.mrr_growth} color="green" />
+            <StatCard icon="👥" label="Platform Users" value={stats.tenants?.total_users || 0} subValue={`${formatNumber(stats.tenants?.total_orders_this_month)} orders this month`} color="purple" />
+            <StatCard icon="💵" label="Platform Revenue" value={formatCurrency(stats.tenants?.platform_revenue)} subValue={`Across all tenants`} color="cyan" />
+          </div>
+          
+          {/* MRR Trend Chart */}
+          <div className="bg-slate-800/50 rounded-xl p-6 border border-slate-700/50">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-semibold">MRR Growth Trend</h3>
+              <div className="flex items-center gap-4 text-sm">
+                <span className="flex items-center gap-2"><span className="w-3 h-3 bg-green-500 rounded"></span> MRR</span>
+                <span className="flex items-center gap-2"><span className="w-3 h-3 bg-blue-500 rounded"></span> Tenants</span>
+              </div>
+            </div>
+            <div className="h-48 flex items-end gap-2">
+              {(stats.mrr_history || []).map((h, i) => {
+                const height = (h.total_mrr / maxMrr) * 100;
+                const month = new Date(h.recorded_date).toLocaleDateString('en-US', { month: 'short' });
+                return (
+                  <div key={i} className="flex-1 flex flex-col items-center gap-1">
+                    <div className="w-full flex flex-col items-center justify-end h-40">
+                      <div className="text-xs text-green-400 mb-1">${h.total_mrr}</div>
+                      <div className="w-full bg-gradient-to-t from-green-600 to-green-400 rounded-t transition-all" style={{ height: `${height}%` }}></div>
+                    </div>
+                    <div className="text-xs text-slate-400">{month}</div>
+                    <div className="text-xs text-blue-400">{h.total_tenants} 🏢</div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-4 pt-4 border-t border-slate-700 grid grid-cols-3 gap-4 text-center">
+              <div>
+                <p className="text-slate-400 text-sm">Growth Rate</p>
+                <p className={`text-xl font-bold ${stats.mrr_growth >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                  {stats.mrr_growth >= 0 ? '+' : ''}{stats.mrr_growth}%
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-400 text-sm">Avg Revenue/Tenant</p>
+                <p className="text-xl font-bold text-blue-400">
+                  {formatCurrency((stats.tenants?.total_mrr || 0) / (stats.tenants?.total_tenants || 1))}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-400 text-sm">Lifetime Value (Est.)</p>
+                <p className="text-xl font-bold text-purple-400">
+                  {formatCurrency(((stats.tenants?.total_mrr || 0) / (stats.tenants?.total_tenants || 1)) * 24)}
+                </p>
+              </div>
+            </div>
+          </div>
+          
+          {/* Health & Breakdown Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Tenant Health */}
+            <div className="bg-slate-800/50 rounded-xl p-6 border border-slate-700/50">
+              <h3 className="text-lg font-semibold mb-4">Tenant Health</h3>
+              <div className="space-y-3">
+                {(stats.health || []).map(h => {
+                  const config = {
+                    healthy: { icon: '💚', label: 'Healthy', color: 'green' },
+                    at_risk: { icon: '⚠️', label: 'At Risk', color: 'yellow' },
+                    churning: { icon: '🔴', label: 'Churning', color: 'red' },
+                    new: { icon: '🆕', label: 'New/Trial', color: 'blue' }
+                  }[h.health_score] || { icon: '❓', label: h.health_score, color: 'gray' };
+                  return (
+                    <div key={h.health_score} className="flex items-center justify-between p-3 bg-slate-700/30 rounded-lg">
+                      <div className="flex items-center gap-3">
+                        <span className="text-xl">{config.icon}</span>
+                        <span>{config.label}</span>
+                      </div>
+                      <span className={`text-${config.color}-400 font-bold`}>{h.count}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-4 pt-4 border-t border-slate-700">
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-400">Churn Risk</span>
+                  <span className="text-yellow-400">{stats.tenants?.at_risk_tenants || 0} tenants need attention</span>
+                </div>
+              </div>
+            </div>
+            
+            {/* Vertical Breakdown */}
+            <div className="bg-slate-800/50 rounded-xl p-6 border border-slate-700/50">
+              <h3 className="text-lg font-semibold mb-4">Tenants by Vertical</h3>
+              <div className="space-y-3">
+                {(stats.verticals || []).map(v => (
+                  <div key={v.vertical} className="flex items-center gap-3">
+                    <span className="text-2xl">{VERTICALS[v.vertical]?.icon}</span>
+                    <div className="flex-1">
+                      <div className="flex justify-between text-sm mb-1">
+                        <span>{VERTICALS[v.vertical]?.name}</span>
+                        <span className="text-slate-400">{v.count} • {formatNumber(v.orders)} orders</span>
+                      </div>
+                      <div className="h-2 bg-slate-700 rounded-full overflow-hidden">
+                        <div 
+                          className="h-full bg-gradient-to-r from-blue-500 to-purple-500" 
+                          style={{ width: `${(v.count / (stats.tenants?.total_tenants || 1)) * 100}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            
+            {/* Plan Breakdown */}
+            <div className="bg-slate-800/50 rounded-xl p-6 border border-slate-700/50">
+              <h3 className="text-lg font-semibold mb-4">Revenue by Plan</h3>
+              <div className="space-y-3">
+                {(stats.plans || []).map(p => {
+                  const plan = PLANS[p.plan] || { name: p.plan, color: 'gray' };
+                  return (
+                    <div key={p.plan} className="flex items-center justify-between p-3 bg-slate-700/30 rounded-lg">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-3 h-3 rounded-full bg-${plan.color}-500`}></div>
+                        <span className="font-medium">{plan.name}</span>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-green-400 font-bold">${p.mrr || 0}/mo</div>
+                        <div className="text-xs text-slate-400">{p.count} tenants</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-4 pt-4 border-t border-slate-700">
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-400">Total MRR</span>
+                  <span className="text-2xl font-bold text-green-400">{formatCurrency(stats.tenants?.total_mrr)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          {/* INVESTOR METRICS - Key SaaS Metrics */}
+          <div className="bg-gradient-to-r from-slate-800/80 to-slate-900/80 rounded-xl p-6 border border-green-500/30">
+            <div className="flex items-center gap-3 mb-4">
+              <span className="text-2xl">📊</span>
+              <h3 className="text-lg font-semibold">Investor Metrics</h3>
+              <span className="text-xs bg-green-500/20 text-green-400 px-2 py-1 rounded">Key SaaS KPIs</span>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+              <div className="bg-slate-700/30 rounded-lg p-4 text-center">
+                <div className="text-2xl font-bold text-green-400">{formatCurrency(stats.investor_metrics?.arpu || 0)}</div>
+                <div className="text-xs text-slate-400 mt-1">ARPU</div>
+                <div className="text-xs text-slate-500">Avg Rev/User</div>
+              </div>
+              <div className="bg-slate-700/30 rounded-lg p-4 text-center">
+                <div className="text-2xl font-bold text-blue-400">{formatCurrency(stats.investor_metrics?.ltv || 0)}</div>
+                <div className="text-xs text-slate-400 mt-1">LTV</div>
+                <div className="text-xs text-slate-500">Lifetime Value</div>
+              </div>
+              <div className="bg-slate-700/30 rounded-lg p-4 text-center">
+                <div className="text-2xl font-bold text-purple-400">{stats.investor_metrics?.ltv_cac_ratio || 0}x</div>
+                <div className="text-xs text-slate-400 mt-1">LTV:CAC</div>
+                <div className="text-xs text-slate-500">Target: 3x+</div>
+              </div>
+              <div className="bg-slate-700/30 rounded-lg p-4 text-center">
+                <div className="text-2xl font-bold text-yellow-400">{stats.investor_metrics?.churn_rate || 0}%</div>
+                <div className="text-xs text-slate-400 mt-1">Churn Rate</div>
+                <div className="text-xs text-slate-500">Target: &lt;5%</div>
+              </div>
+              <div className="bg-slate-700/30 rounded-lg p-4 text-center">
+                <div className="text-2xl font-bold text-cyan-400">{stats.investor_metrics?.nrr || 100}%</div>
+                <div className="text-xs text-slate-400 mt-1">NRR</div>
+                <div className="text-xs text-slate-500">Net Rev Retention</div>
+              </div>
+              <div className="bg-slate-700/30 rounded-lg p-4 text-center">
+                <div className="text-2xl font-bold text-orange-400">{stats.investor_metrics?.payback_months || 0} mo</div>
+                <div className="text-xs text-slate-400 mt-1">Payback</div>
+                <div className="text-xs text-slate-500">CAC Recovery</div>
+              </div>
+            </div>
+            <div className="mt-4 pt-4 border-t border-slate-700/50 grid grid-cols-3 gap-4 text-center text-sm">
+              <div>
+                <span className="text-slate-400">Gross Margin:</span>
+                <span className="text-green-400 ml-2 font-bold">{stats.investor_metrics?.gross_margin || 85}%</span>
+              </div>
+              <div>
+                <span className="text-slate-400">Conversion Rate:</span>
+                <span className="text-blue-400 ml-2 font-bold">{stats.investor_metrics?.conversion_rate || 0}%</span>
+              </div>
+              <div>
+                <span className="text-slate-400">Est. CAC:</span>
+                <span className="text-purple-400 ml-2 font-bold">{formatCurrency(stats.investor_metrics?.cac || 150)}</span>
+              </div>
+            </div>
+          </div>
+          
+          {/* Recent Activity */}
+          <div className="bg-slate-800/50 rounded-xl p-6 border border-slate-700/50">
+            <h3 className="text-lg font-semibold mb-4">Recent Activity</h3>
+            {(stats.recent_activity || []).length === 0 ? (
+              <p className="text-slate-400">No recent activity</p>
+            ) : (
+              <div className="space-y-2">
+                {stats.recent_activity.map((log, i) => (
+                  <div key={i} className="flex items-center justify-between py-2 border-b border-slate-700/50 last:border-0">
+                    <div className="flex items-center gap-3">
+                      <span className="text-lg">{log.action.includes('login') ? '🔐' : log.action.includes('created') ? '➕' : log.action.includes('updated') ? '✏️' : log.action.includes('deleted') ? '🗑️' : log.action.includes('impersonation') ? '👤' : '📋'}</span>
+                      <span>{log.action.replace(/_/g, ' ')}</span>
+                      {log.entity_type && <span className="text-slate-400">• {log.entity_type}</span>}
+                    </div>
+                    <span className="text-slate-500 text-sm">{new Date(log.created_at).toLocaleString()}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    };
+    
+    // Tenant Modal
+    const TenantModal = ({ tenant, onClose, onSave }) => {
+      const [form, setForm] = useState(tenant || {
+        name: '', slug: '', vertical: 'auto', plan: 'professional',
+        owner_name: '', owner_email: '', phone: '', city: '', state: ''
+      });
+      const [saving, setSaving] = useState(false);
+      
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        await onSave(form);
+        setSaving(false);
+      };
+      
+      const generateSlug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+      
+      return (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-slate-800 rounded-2xl p-6 w-full max-w-lg border border-slate-700 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <h2 className="text-xl font-bold mb-4">{tenant ? 'Edit Tenant' : 'New Tenant'}</h2>
+            
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <label className="block text-sm text-slate-400 mb-1">Business Name *</label>
+                  <input
+                    type="text"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value, slug: tenant ? form.slug : generateSlug(e.target.value) })}
+                    className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg focus:outline-none focus:border-blue-500"
+                    required
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm text-slate-400 mb-1">Slug *</label>
+                  <input
+                    type="text"
+                    value={form.slug}
+                    onChange={(e) => setForm({ ...form, slug: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg focus:outline-none focus:border-blue-500"
+                    required
+                    disabled={!!tenant}
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm text-slate-400 mb-1">Vertical</label>
+                  <select
+                    value={form.vertical}
+                    onChange={(e) => setForm({ ...form, vertical: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg focus:outline-none focus:border-blue-500"
+                  >
+                    {Object.entries(VERTICALS).map(([k, v]) => (
+                      <option key={k} value={k}>{v.icon} {v.name}</option>
+                    ))}
+                  </select>
+                </div>
+                
+                <div>
+                  <label className="block text-sm text-slate-400 mb-1">Plan</label>
+                  <select
+                    value={form.plan}
+                    onChange={(e) => setForm({ ...form, plan: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg focus:outline-none focus:border-blue-500"
+                  >
+                    {Object.entries(PLANS).map(([k, v]) => (
+                      <option key={k} value={k}>{v.name} (${v.price}/mo)</option>
+                    ))}
+                  </select>
+                </div>
+                
+                {tenant && (
+                  <div>
+                    <label className="block text-sm text-slate-400 mb-1">Status</label>
+                    <select
+                      value={form.status}
+                      onChange={(e) => setForm({ ...form, status: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="active">Active</option>
+                      <option value="trial">Trial</option>
+                      <option value="suspended">Suspended</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </div>
+                )}
+                
+                <div className="col-span-2 border-t border-slate-700 pt-4 mt-2">
+                  <h4 className="text-sm font-medium mb-3">Owner Information</h4>
+                </div>
+                
+                <div>
+                  <label className="block text-sm text-slate-400 mb-1">Owner Name</label>
+                  <input
+                    type="text"
+                    value={form.owner_name}
+                    onChange={(e) => setForm({ ...form, owner_name: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm text-slate-400 mb-1">Owner Email</label>
+                  <input
+                    type="email"
+                    value={form.owner_email}
+                    onChange={(e) => setForm({ ...form, owner_email: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm text-slate-400 mb-1">Phone</label>
+                  <input
+                    type="tel"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm text-slate-400 mb-1">City</label>
+                  <input
+                    type="text"
+                    value={form.city}
+                    onChange={(e) => setForm({ ...form, city: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm text-slate-400 mb-1">State</label>
+                  <input
+                    type="text"
+                    value={form.state}
+                    onChange={(e) => setForm({ ...form, state: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg focus:outline-none focus:border-blue-500"
+                    maxLength={2}
+                  />
+                </div>
+              </div>
+              
+              <div className="flex gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex-1 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving || !form.name || !form.slug}
+                  className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition"
+                >
+                  {saving ? 'Saving...' : tenant ? 'Update Tenant' : 'Create Tenant'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    };
+    
+    // Tenants Tab
+    const Tenants = () => {
+      const [tenants, setTenants] = useState([]);
+      const [loading, setLoading] = useState(true);
+      const [filter, setFilter] = useState({ status: '', vertical: '', search: '' });
+      const [showModal, setShowModal] = useState(false);
+      const [editTenant, setEditTenant] = useState(null);
+      
+      const loadTenants = async () => {
+        setLoading(true);
+        const params = new URLSearchParams();
+        if (filter.status) params.set('status', filter.status);
+        if (filter.vertical) params.set('vertical', filter.vertical);
+        if (filter.search) params.set('search', filter.search);
+        const data = await api.get(`/api/super-admin/tenants?${params}`);
+        setTenants(data);
+        setLoading(false);
+      };
+      
+      useEffect(() => { loadTenants(); }, [filter]);
+      
+      const handleSave = async (form) => {
+        if (editTenant) {
+          await api.put(`/api/super-admin/tenants/${editTenant.id}`, form);
+        } else {
+          await api.post('/api/super-admin/tenants', form);
+        }
+        setShowModal(false);
+        setEditTenant(null);
+        loadTenants();
+      };
+      
+      const handleDelete = async (tenant) => {
+        if (confirm(`Delete ${tenant.name}? This cannot be undone.`)) {
+          await api.delete(`/api/super-admin/tenants/${tenant.id}`);
+          loadTenants();
+        }
+      };
+      
+      const handleImpersonate = async (tenant, mode = 'full') => {
+        const data = await api.post(`/api/super-admin/tenants/${tenant.id}/impersonate`, { mode });
+        if (data.token) {
+          // Store impersonation info and redirect
+          localStorage.setItem('token', data.token);
+          localStorage.setItem('impersonating', JSON.stringify({ 
+            tenant: tenant.name, 
+            tenantId: tenant.id,
+            mode: mode,
+            expires: data.expires_at 
+          }));
+          // Also set the proper auth for the main app
+          localStorage.setItem('tradeflo_auth', JSON.stringify({
+            token: data.token,
+            user: data.user
+          }));
+          window.open('/', '_blank');
+        }
+      };
+      
+      const [showImpersonateMenu, setShowImpersonateMenu] = useState(null);
+      
+      const StatusBadge = ({ status }) => {
+        const colors = { active: 'bg-green-500/20 text-green-400', trial: 'bg-yellow-500/20 text-yellow-400', suspended: 'bg-red-500/20 text-red-400', cancelled: 'bg-gray-500/20 text-gray-400' };
+        return <span className={`px-2 py-1 rounded text-xs font-medium ${colors[status] || colors.active}`}>{status?.toUpperCase()}</span>;
+      };
+      
+      const HealthBadge = ({ health }) => {
+        const configs = {
+          healthy: { color: 'bg-green-500/20 text-green-400', icon: '💚', label: 'Healthy' },
+          at_risk: { color: 'bg-yellow-500/20 text-yellow-400', icon: '⚠️', label: 'At Risk' },
+          churning: { color: 'bg-red-500/20 text-red-400', icon: '🔴', label: 'Churning' },
+          new: { color: 'bg-blue-500/20 text-blue-400', icon: '🆕', label: 'New' }
+        };
+        const config = configs[health] || configs.healthy;
+        return <span className={`px-2 py-1 rounded text-xs font-medium ${config.color}`}>{config.icon} {config.label}</span>;
+      };
+      
+      const formatTimeAgo = (date) => {
+        if (!date) return 'Never';
+        const now = new Date();
+        const d = new Date(date);
+        const diffMs = now - d;
+        const diffMins = Math.floor(diffMs / 60000);
+        const diffHours = Math.floor(diffMins / 60);
+        const diffDays = Math.floor(diffHours / 24);
+        if (diffMins < 5) return 'Just now';
+        if (diffMins < 60) return `${diffMins}m ago`;
+        if (diffHours < 24) return `${diffHours}h ago`;
+        if (diffDays < 7) return `${diffDays}d ago`;
+        return d.toLocaleDateString();
+      };
+      
+      return (
+        <div className="space-y-4">
+          {/* Filters & Actions */}
+          <div className="flex flex-wrap gap-3 items-center justify-between">
+            <div className="flex gap-3 flex-wrap">
+              <input
+                type="text"
+                placeholder="Search tenants..."
+                value={filter.search}
+                onChange={(e) => setFilter({ ...filter, search: e.target.value })}
+                className="px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg focus:outline-none focus:border-blue-500 w-64"
+              />
+              <select
+                value={filter.vertical}
+                onChange={(e) => setFilter({ ...filter, vertical: e.target.value })}
+                className="px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg focus:outline-none focus:border-blue-500"
+              >
+                <option value="">All Verticals</option>
+                {Object.entries(VERTICALS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
+              </select>
+              <select
+                value={filter.status}
+                onChange={(e) => setFilter({ ...filter, status: e.target.value })}
+                className="px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg focus:outline-none focus:border-blue-500"
+              >
+                <option value="">All Status</option>
+                <option value="active">Active</option>
+                <option value="trial">Trial</option>
+                <option value="suspended">Suspended</option>
+              </select>
+            </div>
+            <button
+              onClick={() => { setEditTenant(null); setShowModal(true); }}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-medium transition flex items-center gap-2"
+            >
+              <span>+</span> New Tenant
+            </button>
+          </div>
+          
+          {/* Tenants Cards */}
+          <div className="space-y-3">
+            {loading ? (
+              <div className="p-8 text-center animate-pulse bg-slate-800/50 rounded-xl">Loading tenants...</div>
+            ) : tenants.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 bg-slate-800/50 rounded-xl">No tenants found</div>
+            ) : tenants.map(tenant => (
+              <div key={tenant.id} className="bg-slate-800/50 rounded-xl border border-slate-700/50 p-4 hover:bg-slate-800/70 transition">
+                <div className="flex flex-col lg:flex-row lg:items-center gap-4">
+                  {/* Tenant Info */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-3 mb-2">
+                      <span className="text-2xl">{VERTICALS[tenant.vertical]?.icon}</span>
+                      <div>
+                        <h3 className="font-semibold text-lg">{tenant.name}</h3>
+                        <p className="text-sm text-slate-400">{tenant.owner_email}</p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      <StatusBadge status={tenant.status} />
+                      <HealthBadge health={tenant.health_score} />
+                      <span className="px-2 py-1 bg-slate-700/50 rounded text-xs">{VERTICALS[tenant.vertical]?.name}</span>
+                      <span className="px-2 py-1 bg-slate-700/50 rounded text-xs capitalize">{tenant.plan}</span>
+                    </div>
+                  </div>
+                  
+                  {/* Metrics */}
+                  <div className="flex flex-wrap gap-4 lg:gap-6 text-center">
+                    <div className="min-w-[70px]">
+                      <p className="text-2xl font-bold text-green-400">${tenant.mrr}</p>
+                      <p className="text-xs text-slate-400">MRR</p>
+                    </div>
+                    <div className="min-w-[50px]">
+                      <p className="text-2xl font-bold">{tenant.users_count || 1}</p>
+                      <p className="text-xs text-slate-400">Users</p>
+                    </div>
+                    <div className="min-w-[50px]">
+                      <p className={`text-2xl font-bold ${tenant.orders_this_month < 5 ? 'text-yellow-400' : ''}`}>{tenant.orders_this_month || 0}</p>
+                      <p className="text-xs text-slate-400">Orders/Mo</p>
+                    </div>
+                    <div className="min-w-[70px]">
+                      <p className={`text-lg font-medium ${
+                        !tenant.last_active_at ? 'text-red-400' :
+                        new Date() - new Date(tenant.last_active_at) > 7 * 24 * 60 * 60 * 1000 ? 'text-yellow-400' :
+                        'text-slate-300'
+                      }`}>{formatTimeAgo(tenant.last_active_at)}</p>
+                      <p className="text-xs text-slate-400">Last Active</p>
+                    </div>
+                  </div>
+                  
+                  {/* Actions */}
+                  <div className="flex items-center gap-2 lg:ml-4 lg:pl-4 lg:border-l lg:border-slate-700">
+                    <div className="relative">
+                      <button
+                        onClick={() => setShowImpersonateMenu(showImpersonateMenu === tenant.id ? null : tenant.id)}
+                        className="px-3 py-2 bg-purple-600/30 hover:bg-purple-600/50 text-purple-400 rounded-lg text-sm flex items-center gap-2 font-medium"
+                      >
+                        👤 Impersonate
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                      </button>
+                      {showImpersonateMenu === tenant.id && (
+                        <div className="absolute top-full right-0 mt-1 bg-slate-700 rounded-lg shadow-xl border border-slate-600 overflow-hidden z-50 w-40">
+                          <button
+                            onClick={() => { handleImpersonate(tenant, 'full'); setShowImpersonateMenu(null); }}
+                            className="w-full px-4 py-2 text-left text-sm hover:bg-slate-600 flex items-center gap-2"
+                          >
+                            <span className="text-purple-400">👤</span> Full Access
+                          </button>
+                          <button
+                            onClick={() => { handleImpersonate(tenant, 'readonly'); setShowImpersonateMenu(null); }}
+                            className="w-full px-4 py-2 text-left text-sm hover:bg-slate-600 flex items-center gap-2 border-t border-slate-600"
+                          >
+                            <span className="text-amber-400">👁️</span> Read-Only
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => { setEditTenant(tenant); setShowModal(true); }}
+                      className="px-3 py-2 bg-blue-600/30 hover:bg-blue-600/50 text-blue-400 rounded-lg text-sm font-medium"
+                      title="Edit"
+                    >
+                      ✏️ Edit
+                    </button>
+                    <button
+                      onClick={() => handleDelete(tenant)}
+                      className="px-3 py-2 bg-red-600/30 hover:bg-red-600/50 text-red-400 rounded-lg text-sm font-medium"
+                      title="Delete"
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          
+          {/* Modal */}
+          {showModal && (
+            <TenantModal
+              tenant={editTenant}
+              onClose={() => { setShowModal(false); setEditTenant(null); }}
+              onSave={handleSave}
+            />
+          )}
+        </div>
+      );
+    };
+    
+    // Audit Logs Tab
+    const AuditLogs = () => {
+      const [logs, setLogs] = useState([]);
+      const [loading, setLoading] = useState(true);
+      
+      useEffect(() => {
+        api.get('/api/super-admin/audit-logs?limit=100').then(data => {
+          setLogs(data);
+          setLoading(false);
+        });
+      }, []);
+      
+      const actionIcons = {
+        super_admin_login: '🔐', tenant_created: '➕', tenant_updated: '✏️', tenant_deleted: '🗑️', tenant_impersonation: '👤'
+      };
+      
+      return (
+        <div className="bg-slate-800/50 rounded-xl border border-slate-700/50 overflow-hidden">
+          <div className="p-4 border-b border-slate-700/50">
+            <h3 className="font-semibold">Audit Log</h3>
+            <p className="text-sm text-slate-400">Complete history of administrative actions</p>
+          </div>
+          
+          {loading ? (
+            <div className="p-8 text-center animate-pulse">Loading logs...</div>
+          ) : logs.length === 0 ? (
+            <div className="p-8 text-center text-slate-400">No audit logs yet</div>
+          ) : (
+            <div className="divide-y divide-slate-700/50 max-h-[600px] overflow-y-auto">
+              {logs.map(log => (
+                <div key={log.id} className="p-4 hover:bg-slate-700/20">
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center gap-3">
+                      <span className="text-xl">{actionIcons[log.action] || '📋'}</span>
+                      <div>
+                        <div className="font-medium">{log.action.replace(/_/g, ' ')}</div>
+                        <div className="text-sm text-slate-400">
+                          {log.entity_type && <span>Entity: {log.entity_type} #{log.entity_id}</span>}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-sm text-slate-500">
+                      {new Date(log.created_at).toLocaleString()}
+                    </div>
+                  </div>
+                  {(log.old_values || log.new_values) && (
+                    <div className="mt-2 ml-9 text-xs bg-slate-900/50 p-2 rounded font-mono overflow-x-auto">
+                      {log.new_values && <div className="text-green-400">+ {log.new_values}</div>}
+                      {log.old_values && <div className="text-red-400">- {log.old_values}</div>}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    };
+    
+    // Main App
+    const App = () => {
+      const [authenticated, setAuthenticated] = useState(!!api.token);
+      const [activeTab, setActiveTab] = useState('dashboard');
+      const [stats, setStats] = useState(null);
+      
+      // Theme state
+      const [theme, setTheme] = useState(getStoredTheme());
+      const toggleTheme = useCallback(() => {
+        const newTheme = theme === 'dark' ? 'light' : 'dark';
+        setTheme(newTheme);
+        setStoredTheme(newTheme);
+      }, [theme]);
+      
+      useEffect(() => {
+        if (authenticated) {
+          api.get('/api/super-admin/stats').then(setStats).catch(() => setAuthenticated(false));
+        }
+      }, [authenticated]);
+      
+      const handleLogout = () => {
+        api.post('/api/super-admin/logout');
+        api.setToken(null);
+        setAuthenticated(false);
+      };
+      
+      if (!authenticated) {
+        return <LoginScreen onLogin={(token) => setAuthenticated(true)} />;
+      }
+      
+      return (
+        <ThemeContext.Provider value={{ theme, toggleTheme }}>
+        <div className="min-h-screen" style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+          {/* Header */}
+          <header className="gradient-bg border-b border-slate-700/50">
+            <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <div className="text-2xl">⚡</div>
+                <div>
+                  <h1 className="text-xl font-bold">TradeFlo Super Admin</h1>
+                  <p className="text-sm text-slate-400">Platform Management Console</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-4">
+                <span className="text-sm text-slate-400">v2.8.0</span>
+                <button
+                  onClick={toggleTheme}
+                  className="p-2 rounded-lg hover:bg-slate-700 transition"
+                  title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+                >
+                  {theme === 'dark' ? '☀️' : '🌙'}
+                </button>
+                <button
+                  onClick={handleLogout}
+                  className="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm transition"
+                >
+                  Logout
+                </button>
+              </div>
+            </div>
+          </header>
+          
+          {/* Navigation */}
+          <nav className="bg-slate-800/50 border-b border-slate-700/50">
+            <div className="max-w-7xl mx-auto px-4">
+              <div className="flex gap-1">
+                {[
+                  { id: 'dashboard', label: 'Dashboard', icon: '📊' },
+                  { id: 'tenants', label: 'Tenants', icon: '🏢' },
+                  { id: 'audit', label: 'Audit Log', icon: '📋' }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`px-4 py-3 flex items-center gap-2 border-b-2 transition ${
+                      activeTab === tab.id
+                        ? 'border-blue-500 text-blue-400'
+                        : 'border-transparent text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <span>{tab.icon}</span>
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </nav>
+          
+          {/* Content */}
+          <main className="max-w-7xl mx-auto px-4 py-6">
+            {activeTab === 'dashboard' && <Dashboard stats={stats} />}
+            {activeTab === 'tenants' && <Tenants />}
+            {activeTab === 'audit' && <AuditLogs />}
+          </main>
+          
+          {/* Footer */}
+          <footer className="text-center text-slate-500 text-sm py-4">
+            TradeFlo Super Admin Console • Authorized Personnel Only
+          </footer>
+        </div>
+        </ThemeContext.Provider>
+      );
+    };
+    
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
